@@ -1,45 +1,65 @@
-# Enterprise ERP · Distribuidora Horizonte
+# Enterprise ERP
 
-ERP para acompanhar uma venda desde a negociação até o recebimento. Comercial, estoque e financeiro trabalham sobre o mesmo pedido, com permissões por empresa e histórico das operações.
+ERP de portfólio para uma distribuidora fictícia. O projeto acompanha uma venda desde a negociação com o cliente até a saída dos produtos do estoque e a confirmação do pagamento.
 
-![Funil comercial da empresa de treinamento](docs/imagens/funil.png)
+## Como rodar
 
-## Uma venda de R$ 600
+Com o **Docker Desktop** em execução, clone o repositório e entre na pasta do projeto:
 
-A distribuidora tem **10 kits** em estoque. O vendedor converte a oportunidade **Reposição Aurora** em um pedido de três kits a R$ 200. A conversão verifica o limite de crédito. Ao concluir o pedido, o estoque cai para **7** e o ERP gera **R$ 600 a receber**. O financeiro revisa o movimento de extrato e confirma a liquidação.
+```bash
+git clone https://github.com/lucas-mcd/Enterprise-ERP.git
+cd Enterprise-ERP
+```
 
-| Pedido comercial | Conciliação financeira |
-| --- | --- |
-| ![Detalhes do pedido e produtos](docs/imagens/pedido.png) | ![Revisão do recebível de R$ 600](docs/imagens/conciliacao.png) |
+### 1. Gere a configuração local
 
-## Rodar localmente
+Na primeira instalação, execute o comando abaixo. Ele cria o `.env` com uma senha aleatória para o banco e uma chave de autenticação para a API. Se você já tem um `.env`, pule esta etapa.
 
-**Quem já usa o Passo 7 deve seguir o [guia de atualização](docs/ATUALIZACAO.md).** Para uma primeira instalação, abra o PowerShell na pasta que contém o arquivo `docker-compose.yml`. É necessário ter o Docker Desktop em execução, com Compose e contêineres Linux.
+```bash
+docker run --rm -v "./:/projeto" -w /projeto python:3.12-slim python -c "import secrets; from pathlib import Path; p = Path('.env'); p.exists() or p.write_text('POSTGRES_PASSWORD=' + secrets.token_hex(24) + '\nJWT_SECRET=' + secrets.token_hex(32) + '\nPUBLIC_ORIGIN=http://localhost:8080\nREFRESH_COOKIE_SECURE=false\n', encoding='utf-8')"
+```
 
-1. Execute `Copy-Item .env.example .env`. No arquivo criado, troque os valores de exemplo de `POSTGRES_PASSWORD` e `JWT_SECRET` por segredos locais aleatórios. Use uma senha alfanumérica para o banco e pelo menos 32 caracteres para o segredo JWT.
-2. Execute `docker compose up -d --build` e depois `docker compose ps`. A API precisa estar saudável.
-3. Execute `docker compose exec api python -m erp.shared.infrastructure.database.seed --training`. Escolha as senhas solicitadas e guarde o **tenant_id** retornado. Cada execução cria uma empresa isolada com estoque e oportunidades editáveis para um novo ensaio.
-4. Abra [o ERP local](http://localhost:8080). Em **Configuração da empresa**, cole o identificador do treinamento. Entre com `vendedor@enterprise.com` e a senha que escolheu. Para a segunda etapa, use `financeiro@enterprise.com` com o mesmo identificador. O terceiro perfil disponível é `admin@enterprise.com`.
-5. Após o login, abra [o funil editável](http://localhost:8080/app/vendas?source=real&tab=crm). No Financeiro, abra [a conciliação do treinamento](http://localhost:8080/app/financeiro?source=real&tab=bank). Prepare a empresa no dia da gravação para que vencimento e extrato coincidam.
+### 2. Inicie o ERP
 
-A opção **Operação real** permite gravar transações na empresa selecionada. Na empresa de treinamento, os registros são fictícios. Para explorar os demais módulos com o acervo de exemplos de leitura, o seed tradicional continua disponível com `--demo` e o identificador padrão `11111111-1111-4111-8111-111111111111`.
+```bash
+docker compose up -d --build --wait
+```
 
-## Decisões de engenharia
+Quando o comando terminar, o ERP estará disponível em [http://localhost:8080](http://localhost:8080).
 
-| Decisão | Consequência para a operação |
-| --- | --- |
-| Monólito modular em FastAPI, SQLAlchemy e PostgreSQL | Concluir um pedido grava estoque, movimentações e recebível na mesma transação. Falta de saldo em um item reverte a operação inteira. |
-| Empresa e permissões obtidas da sessão | O vendedor pode concluir a venda e consultar o estoque. A conciliação exige permissão financeira. Comandos e consultas respeitam a empresa autenticada. |
-| Crédito compartilhado entre CRM e venda direta | O cliente cadastrado possui uma exposição que considera pedidos vinculados em aberto. Cancelar um rascunho libera esse compromisso. Pedidos históricos sem vínculo preservam a contraparte original. |
-| Fila persistida e processamento por Celery | A solicitação de PDF é registrada no PostgreSQL. Beat agenda o trabalho, Redis transporta a tarefa e o worker gera o arquivo. O usuário recupera o PDF em **Meus relatórios**. |
-| Interface React e TypeScript | React Router organiza a navegação, TanStack Query atualiza consultas e os módulos são carregados sob demanda. Tipos de identidade e do histórico de relatórios derivam do OpenAPI. |
+### 3. Crie as contas e faça o primeiro login
 
-Também há compras, aprovações, fluxo de caixa, projetos, patrimônio, RH e fiscal. Os cálculos fiscais e de folha são demonstrativos. O extrato de treinamento é gerado localmente. A conciliação requer confirmação manual.
+```bash
+docker compose exec api python -m erp.shared.infrastructure.database.seed --training
+```
 
-## Verificar e explorar
+O comando cria uma empresa de treinamento com produtos, estoque e oportunidades de venda. Os e-mails já vêm definidos. **Você escolhe a senha de cada conta** quando o terminal pedir. Use de 14 a 128 caracteres e pressione Enter para confirmar. A senha fica invisível enquanto você digita.
 
-- [O que mudou desde o Passo 7](docs/VERSAO_080.md).
-- [Validação desta versão](docs/VALIDATION.md) e [workflow de CI](.github/workflows/ci.yml).
-- [Teste de ponta a ponta com os perfis comercial e financeiro](frontend/e2e/venda.spec.ts).
-- [Contrato OpenAPI](docs/openapi.json) e documentação interativa local em [localhost:8000/docs](http://localhost:8000/docs).
-- [Arquitetura do projeto](docs/ARCHITECTURE.md) e [roteiro para a gravação](docs/GRAVACAO.md).
+| Perfil | E-mail | O que testar |
+| --- | --- | --- |
+| Vendedor | `vendedor@enterprise.com` | Converter oportunidades, concluir pedidos e consultar o estoque |
+| Financeiro | `financeiro@enterprise.com` | Conferir recebíveis, conciliar o extrato e gerar relatórios |
+| Administrador | `admin@enterprise.com` | Explorar todos os módulos |
+
+Ao terminar, o terminal exibe o `tenant_id`, que identifica sua empresa. Copie esse valor, abra a [tela de login](http://localhost:8080) e clique em **Configuração da empresa**. Cole o `tenant_id` e entre com o e-mail e a senha do perfil escolhido.
+
+Nos próximos acessos, basta executar `docker compose up -d --wait` e usar as mesmas credenciais. Para parar o ERP, execute `docker compose stop`.
+
+## Uma venda para testar
+
+A empresa de treinamento começa com **10 kits em estoque**. A oportunidade **Reposição Aurora** representa uma venda de **3 kits a R$ 200 cada**.
+
+1. Entre como **vendedor**. Em **Vendas → Clientes & CRM**, selecione **Operação real** para editar os dados fictícios da empresa de treinamento.
+2. Abra **Reposição Aurora** e clique em **Converter em pedido**. O ERP verifica o limite de crédito do cliente antes de criar o pedido.
+3. Clique em **Abrir pedido** e conclua a venda. No histórico do produto, confira a saída de 3 unidades e o saldo de **7 kits**. A mesma operação gera **R$ 600 a receber**.
+4. Saia e entre como **financeiro**, usando o mesmo `tenant_id`. Em **Financeiro → Conciliação bancária**, selecione **Operação real**, baixe o extrato de exemplo e importe o arquivo. Confira o lançamento de R$ 600 e confirme o recebimento.
+
+Para testar o limite de crédito, tente converter a oportunidade **Pedido acima do limite**. O ERP informa o motivo do bloqueio e mantém a negociação no funil.
+
+## O que tem no projeto
+
+Além das vendas, o ERP reúne compras e fornecedores, estoque, contas a pagar e a receber, centros de custo, aprovações e relatórios em PDF, CSV e Excel. Cada perfil tem suas permissões, e as alterações ficam registradas na auditoria.
+
+A interface usa **React e TypeScript**. A API usa **FastAPI, SQLAlchemy e PostgreSQL**. A baixa de estoque e a criação do recebível acontecem na mesma transação. Os PDFs são gerados em segundo plano com **Celery e Redis** e ficam disponíveis em **Meus relatórios**.
+
+Os testes usam **Pytest, Vitest e Playwright**. O teste de ponta a ponta reproduz a venda no navegador com os perfis comercial e financeiro, desde a conversão da oportunidade até o download do PDF.

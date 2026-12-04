@@ -2,6 +2,10 @@
 
 ERP de portfólio para uma distribuidora fictícia. O projeto acompanha uma venda desde a negociação com o cliente até a saída dos produtos do estoque e a confirmação do pagamento.
 
+
+https://github.com/user-attachments/assets/2e60fe09-b649-40b5-ac63-7846f3336f3e
+
+
 ## Como rodar
 
 Com o **Docker Desktop** em execução, clone o repositório e entre na pasta do projeto:
